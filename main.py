@@ -1,0 +1,73 @@
+"""Zulu Fund — FastAPI backend entrypoint.
+
+Run from the ``backend/`` directory:
+    uvicorn main:app --reload --port 8000
+Docs: http://localhost:8000/docs  |  Health: http://localhost:8000/health
+"""
+
+from __future__ import annotations
+
+import os
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from zulufund.routers import (
+    applications, appraisals, audit, auth, borrowers, early_warning, loans,
+    milestones, misc, payments, products, sizer,
+)
+
+app = FastAPI(
+    title="Zulu Fund API",
+    description=(
+        "Lending platform API for Zulu Fund (Zulu Tech PLC). "
+        "Demo backend: local SQLite store, password login (OIDC-ready), fictional data only. "
+        "Set ZULU_FUND_REQUIRE_AUTH=1 to enforce Bearer tokens. Planned production: PostgreSQL + DBE OIDC."
+    ),
+    version="0.1.0",
+)
+
+# Demo CORS: allow the Next.js dev server. Tighten origins in production.
+frontend_origin = os.environ.get("ZULU_FUND_FRONTEND_ORIGIN", "http://localhost:3000")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[frontend_origin, "http://127.0.0.1:3000"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(applications.router)
+app.include_router(appraisals.router)
+app.include_router(loans.router)
+app.include_router(milestones.router)
+app.include_router(audit.router)
+app.include_router(auth.router)
+app.include_router(sizer.router)
+app.include_router(products.router)
+app.include_router(borrowers.router)
+app.include_router(payments.router)
+app.include_router(early_warning.router)
+app.include_router(misc.router)
+
+
+@app.get("/health")
+def health():
+    # Cycle 6: readiness, not just liveness — the demo DB status rides
+    # along so the morning check can tell a running-but-unseeded (or
+    # unreachable) store from a healthy one. A DB failure is HTTP 503.
+    from zulufund import store
+
+    db = store.db_status()
+    body = {"status": "ok", "service": "zulu-fund-api", "version": "0.1.0",
+            "db": db}
+    if db["status"] != "ok":
+        body["status"] = "error"
+        return JSONResponse(status_code=503, content=body)
+    return body
+
+
+@app.get("/")
+def root():
+    return {"service": "Zulu Fund API", "docs": "/docs", "health": "/health"}
