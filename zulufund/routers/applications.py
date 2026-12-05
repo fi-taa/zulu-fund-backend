@@ -9,7 +9,6 @@ from ..schemas import (
     ApplicationCreate,
     ApplicationResponse,
     ApplicationUpdate,
-    ApplicationsResponse,
     DecisionRequest,
     DocumentToggleRequest,
     NoteRequest,
@@ -18,9 +17,10 @@ from ..schemas import (
 router = APIRouter(prefix="/api/applications", tags=["applications"])
 
 
-@router.get("", response_model=ApplicationsResponse)
+@router.get("")
 def list_applications():
-    return {"applications": store.get_applications()}
+    # Lite JSON (no response_model re-validation) — keeps 10k+ lists fast.
+    return {"applications": store.list_applications_lite()}
 
 
 @router.post("", response_model=ApplicationResponse, status_code=201)

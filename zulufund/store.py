@@ -327,6 +327,12 @@ def _all(conn: sqlite3.Connection, table: str, model):
     return [model.model_validate_json(r["data"]) for r in rows]
 
 
+def _all_raw(conn: sqlite3.Connection, table: str) -> list[dict]:
+    """JSON rows without Pydantic — list endpoints stay fast at 10k+."""
+    rows = conn.execute(f"SELECT data FROM {table} ORDER BY id").fetchall()
+    return [json.loads(r["data"]) for r in rows]
+
+
 def _get(conn: sqlite3.Connection, table: str, model, item_id: str):
     row = conn.execute(f"SELECT data FROM {table} WHERE id = ?", (item_id,)).fetchone()
     return model.model_validate_json(row["data"]) if row else None
@@ -501,6 +507,21 @@ def get_applications() -> list[Application]:
     with _LOCK, _connect() as conn:
         _init(conn)
         return [_with_warnings(conn, a) for a in _all(conn, "applications", Application)]
+
+
+def list_applications_lite() -> list[dict]:
+    """List payload for the operate UI: no per-row warning scan, trim fat fields."""
+    with _LOCK, _connect() as conn:
+        _init(conn)
+        rows = _all_raw(conn, "applications")
+    out: list[dict] = []
+    for d in rows:
+        notes = d.get("notes") or []
+        d["notes"] = notes[-1:] if notes else []
+        d["milestones"] = []
+        d["warnings"] = []
+        out.append(d)
+    return out
 
 
 def get_application(app_id: str) -> Application | None:
@@ -808,6 +829,17 @@ def get_appraisals() -> list[Appraisal]:
         return _all(conn, "appraisals", Appraisal)
 
 
+def list_appraisals_lite() -> list[dict]:
+    """List payload: drop comparables (detail route still has them)."""
+    with _LOCK, _connect() as conn:
+        _init(conn)
+        rows = _all_raw(conn, "appraisals")
+    for d in rows:
+        d["comparables"] = []
+        d["basis"] = ""
+    return rows
+
+
 def get_appraisal(appraisal_id: str) -> Appraisal | None:
     with _LOCK, _connect() as conn:
         _init(conn)
@@ -859,6 +891,19 @@ def get_loans() -> list[Loan]:
     with _LOCK, _connect() as conn:
         _init(conn)
         return [_with_loan_note_actions(conn, l) for l in _all(conn, "loans", Loan)]
+
+
+def list_loans_lite() -> list[dict]:
+    """List payload: action payments only (detail route keeps full schedule)."""
+    with _LOCK, _connect() as conn:
+        _init(conn)
+        rows = _all_raw(conn, "loans")
+    for d in rows:
+        notes = d.get("notes") or []
+        d["notes"] = notes[-1:] if notes else []
+        payments = d.get("payments") or []
+        d["payments"] = [p for p in payments if p.get("status") in ("Due", "Missed")]
+    return rows
 
 
 def get_loan(loan_id: str) -> Loan | None:

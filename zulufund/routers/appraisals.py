@@ -12,15 +12,14 @@ from ..schemas import (
     AppraisalCreate,
     AppraisalResponse,
     AppraisalUpdate,
-    AppraisalsResponse,
 )
 
 router = APIRouter(prefix="/api/appraisals", tags=["appraisals"])
 
 
-@router.get("", response_model=AppraisalsResponse)
+@router.get("")
 def list_appraisals():
-    return {"appraisals": store.get_appraisals()}
+    return {"appraisals": store.list_appraisals_lite()}
 
 
 @router.post("", response_model=AppraisalResponse, status_code=201)

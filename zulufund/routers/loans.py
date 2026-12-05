@@ -5,14 +5,14 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 
 from .. import store
-from ..schemas import LoanCreate, LoanResponse, LoanScheduleResponse, LoansResponse, NoteRequest, PaymentMarkRequest
+from ..schemas import LoanCreate, LoanResponse, LoanScheduleResponse, NoteRequest, PaymentMarkRequest
 
 router = APIRouter(prefix="/api/loans", tags=["loans"])
 
 
-@router.get("", response_model=LoansResponse)
+@router.get("")
 def list_loans():
-    return {"loans": store.get_loans()}
+    return {"loans": store.list_loans_lite()}
 
 
 @router.post("", response_model=LoanResponse, status_code=201)
