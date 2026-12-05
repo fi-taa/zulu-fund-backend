@@ -116,8 +116,16 @@ def actor_name(user: DemoUser | None, fallback: str = "Officer") -> str:
 
 
 def require_roles(*roles: Role):
-    def _dep(user: Annotated[DemoUser, Depends(require_user)]) -> DemoUser:
+    """Enforce role when a user is present. With auth off and no token,
+    demo stays open (returns None). With auth on, missing token → 401."""
+
+    def _dep(user: Annotated[DemoUser | None, Depends(get_current_user)]) -> DemoUser | None:
+        if user is None:
+            if auth_required():
+                raise HTTPException(status_code=401, detail="Sign in required")
+            return None
         if user.role not in roles:
             raise HTTPException(status_code=403, detail=f"Needs one of: {', '.join(roles)}")
         return user
+
     return _dep

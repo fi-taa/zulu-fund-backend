@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -17,6 +17,7 @@ from zulufund.routers import (
     applications, appraisals, audit, auth, borrowers, early_warning, loans,
     milestones, misc, payments, products, sizer,
 )
+from zulufund.security import auth_required, decode_token
 
 app = FastAPI(
     title="Zulu Fund API",
@@ -45,6 +46,29 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+_AUTH_PUBLIC_API = {"/api/auth/login", "/api/auth/providers", "/api/auth/roles"}
+
+
+@app.middleware("http")
+async def enforce_bearer_when_required(request: Request, call_next):
+    """When ZULU_FUND_REQUIRE_AUTH=1, every /api/* call needs a Bearer token
+    (except login/providers/roles). Per-route require_roles still applies."""
+    if not auth_required():
+        return await call_next(request)
+    path = request.url.path
+    if not path.startswith("/api/") or path in _AUTH_PUBLIC_API:
+        return await call_next(request)
+    authorization = request.headers.get("authorization") or ""
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        return JSONResponse(status_code=401, content={"detail": "Sign in required"})
+    try:
+        decode_token(token.strip())
+    except Exception:
+        return JSONResponse(status_code=401, content={"detail": "Invalid or expired session"})
+    return await call_next(request)
+
 
 app.include_router(applications.router)
 app.include_router(appraisals.router)

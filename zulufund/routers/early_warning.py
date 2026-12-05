@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import time
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from .. import store
-from ..schemas import FollowUp, FollowUpCreate
+from ..schemas import DemoUser, FollowUp, FollowUpCreate
+from ..security import require_roles
 
 router = APIRouter(tags=["early-warning"])
 
@@ -59,7 +61,10 @@ def get_alert(alert_id: str):
 
 
 @router.post("/api/alerts/{alert_id}/acknowledge")
-def acknowledge_alert(alert_id: str):
+def acknowledge_alert(
+    alert_id: str,
+    _user: Annotated[DemoUser | None, Depends(require_roles("Officer"))] = None,
+):
     a = store.get_alert(alert_id)
     if a is None:
         raise HTTPException(status_code=404, detail="Alert not found")

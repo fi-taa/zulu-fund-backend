@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import time
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from .. import store
 from ..schemas import (
@@ -12,7 +13,9 @@ from ..schemas import (
     AppraisalCreate,
     AppraisalResponse,
     AppraisalUpdate,
+    DemoUser,
 )
+from ..security import require_roles
 
 router = APIRouter(prefix="/api/appraisals", tags=["appraisals"])
 
@@ -23,7 +26,10 @@ def list_appraisals():
 
 
 @router.post("", response_model=AppraisalResponse, status_code=201)
-def create_appraisal(body: AppraisalCreate):
+def create_appraisal(
+    body: AppraisalCreate,
+    _user: Annotated[DemoUser | None, Depends(require_roles("Officer", "Appraiser"))],
+):
     if store.get_application(body.application_id) is None:
         raise HTTPException(status_code=404, detail="Application not found")
     if body.id and store.get_appraisal(body.id) is not None:
@@ -59,7 +65,11 @@ def get_appraisal(appraisal_id: str):
 
 
 @router.patch("/{appraisal_id}", response_model=AppraisalResponse)
-def update_appraisal(appraisal_id: str, patch: AppraisalUpdate):
+def update_appraisal(
+    appraisal_id: str,
+    patch: AppraisalUpdate,
+    _user: Annotated[DemoUser | None, Depends(require_roles("Officer", "Appraiser"))],
+):
     existing = store.get_appraisal(appraisal_id)
     if existing is None:
         raise HTTPException(status_code=404, detail="Appraisal not found")
@@ -87,7 +97,10 @@ def update_appraisal(appraisal_id: str, patch: AppraisalUpdate):
 
 
 @router.post("/{appraisal_id}/complete", response_model=AppraisalResponse)
-def complete_appraisal(appraisal_id: str):
+def complete_appraisal(
+    appraisal_id: str,
+    _user: Annotated[DemoUser | None, Depends(require_roles("Officer", "Appraiser"))],
+):
     appraisal = store.complete_appraisal(appraisal_id)
     if appraisal is None:
         raise HTTPException(status_code=404, detail="Appraisal not found")

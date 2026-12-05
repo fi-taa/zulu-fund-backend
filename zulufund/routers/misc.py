@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import csv
 import io
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import PlainTextResponse
 
 from .. import store
-from ..schemas import FundSettings, Role
+from ..schemas import DemoUser, FundSettings, Role
+from ..security import require_roles
 
 router = APIRouter(tags=["dashboard", "reports", "settings", "users", "notifications"])
 
@@ -140,18 +142,24 @@ def get_settings():
 
 
 @router.put("/api/settings")
-def update_settings(body: FundSettings):
+def update_settings(
+    body: FundSettings,
+    _user: Annotated[DemoUser | None, Depends(require_roles("Officer"))],
+):
     return {"settings": store.save_settings(body)}
 
 
 # Users
 @router.get("/api/users")
-def list_users():
+def list_users(_user: Annotated[DemoUser | None, Depends(require_roles("Officer"))] = None):
     return {"users": store.get_users()}
 
 
 @router.get("/api/users/{user_id}")
-def get_user(user_id: str):
+def get_user(
+    user_id: str,
+    _user: Annotated[DemoUser | None, Depends(require_roles("Officer"))] = None,
+):
     u = store.get_user(user_id)
     if u is None:
         raise HTTPException(status_code=404, detail="User not found")
@@ -159,7 +167,11 @@ def get_user(user_id: str):
 
 
 @router.patch("/api/users/{user_id}/role")
-def set_user_role(user_id: str, body: dict):
+def set_user_role(
+    user_id: str,
+    body: dict,
+    _user: Annotated[DemoUser | None, Depends(require_roles("Officer"))] = None,
+):
     u = store.get_user(user_id)
     if u is None:
         raise HTTPException(status_code=404, detail="User not found")

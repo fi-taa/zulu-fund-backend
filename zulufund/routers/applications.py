@@ -2,29 +2,37 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException
 
 from .. import store
+from ..access import assert_borrower_owns_application, scope_applications
 from ..schemas import (
     ApplicationCreate,
     ApplicationResponse,
     ApplicationUpdate,
     DecisionRequest,
+    DemoUser,
     DocumentToggleRequest,
     NoteRequest,
 )
+from ..security import get_current_user, require_roles
 
 router = APIRouter(prefix="/api/applications", tags=["applications"])
 
 
 @router.get("")
-def list_applications():
+def list_applications(user: Annotated[DemoUser | None, Depends(get_current_user)] = None):
     # Lite JSON (no response_model re-validation) — keeps 10k+ lists fast.
-    return {"applications": store.list_applications_lite()}
+    return {"applications": scope_applications(store.list_applications_lite(), user)}
 
 
 @router.post("", response_model=ApplicationResponse, status_code=201)
-def create_application(body: ApplicationCreate):
+def create_application(
+    body: ApplicationCreate,
+    _user: Annotated[DemoUser | None, Depends(require_roles("Officer", "Borrower"))] = None,
+):
     # A linked product must exist; a dangling product_id must never be
     # stored (Cycle 12). Mirrors the PATCH appraisal_id check below.
     if body.product_id is not None:
@@ -46,7 +54,10 @@ def create_application(body: ApplicationCreate):
 
 
 @router.delete("/{app_id}")
-def delete_application(app_id: str):
+def delete_application(
+    app_id: str,
+    _user: Annotated[DemoUser | None, Depends(require_roles("Officer"))] = None,
+):
     existing = store.get_application(app_id)
     if existing is None:
         raise HTTPException(status_code=404, detail="Application not found")
@@ -74,18 +85,27 @@ def application_history(app_id: str):
 
 
 @router.get("/{app_id}", response_model=ApplicationResponse)
-def get_application(app_id: str):
+def get_application(
+    app_id: str,
+    user: Annotated[DemoUser | None, Depends(get_current_user)] = None,
+):
     app = store.get_application(app_id)
     if app is None:
         raise HTTPException(status_code=404, detail="Application not found")
+    assert_borrower_owns_application(app, user)
     return {"application": app}
 
 
 @router.patch("/{app_id}", response_model=ApplicationResponse)
-def update_application(app_id: str, patch: ApplicationUpdate):
+def update_application(
+    app_id: str,
+    patch: ApplicationUpdate,
+    user: Annotated[DemoUser | None, Depends(require_roles("Officer", "Borrower"))] = None,
+):
     existing = store.get_application(app_id)
     if existing is None:
         raise HTTPException(status_code=404, detail="Application not found")
+    assert_borrower_owns_application(existing, user)
     if existing.decision is not None:
         # Financial terms are the basis of the recorded decision; changing
         # them afterwards would silently invalidate it.
@@ -152,7 +172,11 @@ def update_application(app_id: str, patch: ApplicationUpdate):
 
 
 @router.post("/{app_id}/decision", response_model=ApplicationResponse, status_code=201)
-def make_decision(app_id: str, body: DecisionRequest):
+def make_decision(
+    app_id: str,
+    body: DecisionRequest,
+    _user: Annotated[DemoUser | None, Depends(require_roles("Officer"))] = None,
+):
     try:
         app = store.save_decision(app_id, body.outcome, body.note, body.decided_by)
     except KeyError:
@@ -165,7 +189,15 @@ def make_decision(app_id: str, body: DecisionRequest):
 
 
 @router.post("/{app_id}/documents", response_model=ApplicationResponse)
-def toggle_document(app_id: str, body: DocumentToggleRequest):
+def toggle_document(
+    app_id: str,
+    body: DocumentToggleRequest,
+    user: Annotated[DemoUser | None, Depends(require_roles("Officer", "Appraiser", "Borrower"))] = None,
+):
+    existing = store.get_application(app_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail="Application or document not found")
+    assert_borrower_owns_application(existing, user)
     try:
         app = store.toggle_document(app_id, body.document_id,
                                     actor=body.actor, note=body.note)

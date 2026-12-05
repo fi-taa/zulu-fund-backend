@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException
 
 from .. import store
-from ..schemas import PaymentMarkRequest
+from ..schemas import DemoUser, PaymentMarkRequest
+from ..security import require_roles
 
 router = APIRouter(prefix="/api/payments", tags=["payments"])
 
@@ -60,7 +63,11 @@ def create_payment(body: dict):
 
 
 @router.post("/{payment_id}/mark")
-def mark_payment(payment_id: str, body: PaymentMarkRequest):
+def mark_payment(
+    payment_id: str,
+    body: PaymentMarkRequest,
+    _user: Annotated[DemoUser | None, Depends(require_roles("Officer"))] = None,
+):
     if body.payment_id != payment_id:
         raise HTTPException(status_code=400, detail="payment_id in the body must match the URL")
     loan, p = _find(payment_id)
