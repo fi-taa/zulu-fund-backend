@@ -138,7 +138,44 @@ def _init(conn: sqlite3.Connection) -> None:
                 conn.execute(f"INSERT INTO {table} VALUES (?, ?)", (item.id, item.model_dump_json()))
     if conn.execute("SELECT COUNT(*) FROM settings").fetchone()[0] == 0:
         conn.execute("INSERT INTO settings VALUES (?, ?)", ("default", SEED_SETTINGS.model_dump_json()))
+    _maybe_scale_seed(conn)
     conn.commit()
+
+
+def _maybe_scale_seed(conn: sqlite3.Connection) -> None:
+    """Append bulk fictional rows when ZULU_FUND_SCALE_SEED > 0 (once per DB)."""
+    raw = os.environ.get("ZULU_FUND_SCALE_SEED", "0").strip() or "0"
+    try:
+        n = int(raw)
+    except ValueError:
+        n = 0
+    if n <= 0:
+        return
+    # Marker row: first scale application id.
+    if conn.execute("SELECT 1 FROM applications WHERE id = 'ZT-2000'").fetchone():
+        return
+    from .scale_seed import generate_scale
+    apps, aprs, loans, borrowers, alerts = generate_scale(n)
+    conn.executemany(
+        "INSERT INTO applications VALUES (?, ?)",
+        [(a.id, a.model_dump_json()) for a in apps],
+    )
+    conn.executemany(
+        "INSERT INTO appraisals VALUES (?, ?)",
+        [(a.id, a.model_dump_json()) for a in aprs],
+    )
+    conn.executemany(
+        "INSERT INTO loans VALUES (?, ?)",
+        [(a.id, a.model_dump_json()) for a in loans],
+    )
+    conn.executemany(
+        "INSERT INTO borrowers VALUES (?, ?)",
+        [(a.id, a.model_dump_json()) for a in borrowers],
+    )
+    conn.executemany(
+        "INSERT INTO alerts VALUES (?, ?)",
+        [(a.id, a.model_dump_json()) for a in alerts],
+    )
 
 
 def _today() -> str:
