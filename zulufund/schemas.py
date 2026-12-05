@@ -535,6 +535,12 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1)
 
 
+class RegisterRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    email: str
+    password: str = Field(min_length=8, max_length=128)
+
+
 class LoginResponse(BaseModel):
     token: str
     user: DemoUser

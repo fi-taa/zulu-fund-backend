@@ -830,14 +830,15 @@ def get_appraisals() -> list[Appraisal]:
 
 
 def list_appraisals_lite() -> list[dict]:
-    """List payload: drop comparables (detail route still has them)."""
+    """List payload without Pydantic re-validation.
+
+    Keeps comparables and basis: the operate UI reads appraisals from this list
+    (comparables page, appraisal detail, decision gate) and PATCHes them back,
+    so trimming here showed zero comparables and wiped them on the next save.
+    """
     with _LOCK, _connect() as conn:
         _init(conn)
-        rows = _all_raw(conn, "appraisals")
-    for d in rows:
-        d["comparables"] = []
-        d["basis"] = ""
-    return rows
+        return _all_raw(conn, "appraisals")
 
 
 def get_appraisal(appraisal_id: str) -> Appraisal | None:

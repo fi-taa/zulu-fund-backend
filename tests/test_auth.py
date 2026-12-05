@@ -54,3 +54,26 @@ def test_login_rejects_bad_password():
 
 def test_me_requires_token():
     assert client.get("/api/auth/me").status_code == 401
+
+
+def test_register_borrower_then_login():
+    r = client.post("/api/auth/register", json={
+        "name": "Hanna Tesfaye",
+        "email": "hanna@example.et",
+        "password": "correct-horse",
+    })
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["user"]["role"] == "Borrower"
+    assert body["user"]["email"] == "hanna@example.et"
+    assert "password_hash" not in body["user"]
+    again = client.post("/api/auth/login", json={
+        "email": "hanna@example.et", "password": "correct-horse",
+    })
+    assert again.status_code == 200
+    dup = client.post("/api/auth/register", json={
+        "name": "Hanna Tesfaye",
+        "email": "hanna@example.et",
+        "password": "correct-horse",
+    })
+    assert dup.status_code == 409

@@ -6,20 +6,25 @@ Provider ``oidc`` is reserved: enable when DBE IdP details land at immersion.
 
 from __future__ import annotations
 
+import re
+import secrets
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 
 from .. import store
-from ..schemas import DemoUser, LoginRequest, LoginResponse, Role
+from ..schemas import DemoUser, LoginRequest, LoginResponse, RegisterRequest, Role, UserRecord
 from ..security import (
     DEMO_PASSWORD,
     create_token,
     demo_password_hash,
     get_current_user,
+    hash_password,
     require_user,
     verify_password,
 )
+
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -48,6 +53,35 @@ def providers():
     }
 
 
+def _session(user: DemoUser) -> LoginResponse:
+    return LoginResponse(token=create_token(user), user=user, demo=True, provider="password")
+
+
+@router.post("/register", response_model=LoginResponse)
+def register(body: RegisterRequest):
+    """Self-serve borrower account. Officers and appraisers stay provisioned."""
+    email = body.email.strip().lower()
+    name = " ".join(body.name.split())
+    if len(name) < 2:
+        raise HTTPException(status_code=422, detail="Enter your full name")
+    if not _EMAIL_RE.match(email):
+        raise HTTPException(status_code=422, detail="Enter a valid email address")
+    if store.get_user_record_by_email(email) is not None:
+        raise HTTPException(status_code=409, detail="An account with this email already exists")
+    user_id = f"USR-{secrets.token_hex(4).upper()}"
+    record = UserRecord(
+        id=user_id,
+        name=name,
+        email=email,
+        role="Borrower",
+        active=True,
+        password_hash=hash_password(body.password),
+    )
+    store.save_user(record)
+    user = DemoUser(id=record.id, name=record.name, email=record.email, role=record.role, active=True)
+    return _session(user)
+
+
 @router.post("/login", response_model=LoginResponse)
 def login(body: LoginRequest):
     record = store.get_user_record_by_email(body.email.strip().lower())
@@ -62,7 +96,7 @@ def login(body: LoginRequest):
         id=record.id, name=record.name, email=record.email,
         role=record.role, active=record.active,
     )
-    return LoginResponse(token=create_token(user), user=user, demo=True, provider="password")
+    return _session(user)
 
 
 @router.get("/me", response_model=DemoUser)

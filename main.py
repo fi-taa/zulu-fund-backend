@@ -47,7 +47,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-_AUTH_PUBLIC_API = {"/api/auth/login", "/api/auth/providers", "/api/auth/roles"}
+_AUTH_PUBLIC_API = {"/api/auth/login", "/api/auth/register", "/api/auth/providers", "/api/auth/roles"}
 
 
 @app.middleware("http")
