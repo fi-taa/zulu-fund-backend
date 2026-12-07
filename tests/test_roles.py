@@ -81,3 +81,19 @@ def test_require_auth_blocks_anonymous(monkeypatch):
     r = client.get("/api/applications")
     assert r.status_code == 401
     monkeypatch.setenv("ZULU_FUND_REQUIRE_AUTH", "0")
+
+
+def test_require_auth_allows_cors_preflight(monkeypatch):
+    monkeypatch.setenv("ZULU_FUND_REQUIRE_AUTH", "1")
+    r = client.options(
+        "/api/applications",
+        headers={
+            "Origin": "http://localhost:3000",
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "authorization,content-type",
+        },
+    )
+    # Must not be 401 — preflight has no Bearer; CORS middleware answers 200.
+    assert r.status_code == 200
+    assert r.headers.get("access-control-allow-origin") == "http://localhost:3000"
+    monkeypatch.setenv("ZULU_FUND_REQUIRE_AUTH", "0")

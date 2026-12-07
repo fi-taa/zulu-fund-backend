@@ -56,6 +56,9 @@ async def enforce_bearer_when_required(request: Request, call_next):
     (except login/providers/roles). Per-route require_roles still applies."""
     if not auth_required():
         return await call_next(request)
+    # CORS preflight must pass without a Bearer token; browsers send OPTIONS first.
+    if request.method == "OPTIONS":
+        return await call_next(request)
     path = request.url.path
     if not path.startswith("/api/") or path in _AUTH_PUBLIC_API:
         return await call_next(request)
