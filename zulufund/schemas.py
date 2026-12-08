@@ -86,6 +86,7 @@ class ApplicationUpdate(BaseModel):
     property_value: float | None = Field(default=None, gt=0)
     term_years: int | None = Field(default=None, ge=1, le=20)
     annual_rate_pct: float | None = Field(default=None, ge=0, le=40)
+    grace_years: int | None = Field(default=None, ge=0, le=30)
     status: ApplicationStatus | None = None
     # Link to an appraisal. Null clears the link. The appraisal must exist
     # and belong to this application (validated in the router); the link is
