@@ -26,6 +26,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from main import app
+from tests.evidence import verify_all
 from zulufund import store
 
 client = TestClient(app)
@@ -38,6 +39,7 @@ def _fresh_demo_db():
 
 
 def _approve(app_id, decided_by="Officer"):
+    verify_all(client, app_id)
     r = client.post(f"/api/applications/{app_id}/decision",
                     json={"outcome": "Approved", "note": "All checks passed",
                           "decided_by": decided_by})

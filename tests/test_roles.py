@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from main import app
+from tests.evidence import verify_all
 from zulufund import store
 from zulufund.security import DEMO_PASSWORD
 
@@ -37,6 +38,7 @@ def test_borrower_cannot_decide():
 
 
 def test_officer_can_decide_when_ready():
+    verify_all(client, "ZT-1001")
     headers = _login("officer.demo@zulufund.et")
     r = client.post(
         "/api/applications/ZT-1001/decision",

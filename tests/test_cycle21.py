@@ -39,6 +39,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from main import app
+from tests.evidence import verify_all
 from zulufund import store
 
 client = TestClient(app)
@@ -79,6 +80,7 @@ def _approve_with_done_appraisal(app_id, value=700000):
     r = client.patch(f"/api/applications/{app_id}",
                      json={"appraisal_id": appraisal["id"]})
     assert r.status_code == 200, r.text
+    verify_all(client, app_id)
     r = client.post(f"/api/applications/{app_id}/decision",
                     json={"outcome": "Approved", "note": "All checks passed"})
     assert r.status_code == 201, r.text
@@ -231,5 +233,5 @@ def test_complete_appraisal_twice_writes_one_audit_entry():
 
 def test_openapi_counts_unchanged():
     spec = client.get("/openapi.json").json()
-    assert len(spec["paths"]) == 73
-    assert sum(len(v) for v in spec["paths"].values()) == 91
+    assert len(spec["paths"]) == 76
+    assert sum(len(v) for v in spec["paths"].values()) == 95

@@ -100,6 +100,9 @@ def _connect() -> sqlite3.Connection:
 def _init(conn: sqlite3.Connection) -> None:
     conn.executescript(
         """
+        CREATE TABLE IF NOT EXISTS attachments (
+            app_id TEXT, doc_id TEXT, revision TEXT NOT NULL, content BLOB NOT NULL,
+            PRIMARY KEY(app_id, doc_id));
         CREATE TABLE IF NOT EXISTS applications (id TEXT PRIMARY KEY, data TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS appraisals   (id TEXT PRIMARY KEY, data TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS loans        (id TEXT PRIMARY KEY, data TEXT NOT NULL);
@@ -139,6 +142,17 @@ def _init(conn: sqlite3.Connection) -> None:
     if conn.execute("SELECT COUNT(*) FROM settings").fetchone()[0] == 0:
         conn.execute("INSERT INTO settings VALUES (?, ?)", ("default", SEED_SETTINGS.model_dump_json()))
     _maybe_scale_seed(conn)
+    # Old checkbox ticks have no evidence. Preserve closed history only.
+    if conn.execute("PRAGMA user_version").fetchone()[0] == 0:
+        for app in _all(conn, "applications", Application):
+            if not app.decision and any(d.complete and not d.revision for d in app.documents):
+                for d in app.documents:
+                    if not d.revision:
+                        d.complete = False
+                if app.status == "Ready to decide":
+                    app.status = "Missing docs"
+                conn.execute("UPDATE applications SET data=? WHERE id=?", (app.model_dump_json(), app.id))
+        conn.execute("PRAGMA user_version=1")
     conn.commit()
 
 
@@ -558,35 +572,6 @@ def update_application(app_id: str, patch: dict, actor: str = "Officer") -> Appl
         return _with_warnings(conn, updated)
 
 
-def toggle_document(app_id: str, document_id: str, actor: str = "Officer",
-                    note: str = "") -> Application | None:
-    with _LOCK, _connect() as conn:
-        _init(conn)
-        app = _get(conn, "applications", Application, app_id)
-        if app is None:
-            return None
-        if app.decision is not None:
-            # Documents are evidence for the decision; they must not change
-            # after the application is decided.
-            raise ValueError("Application already decided: documents cannot change")
-        doc = next((d for d in app.documents if d.id == document_id), None)
-        if doc is None:
-            return None
-        old_complete = doc.complete
-        old_status = app.status
-        doc.complete = not doc.complete
-        required = [d for d in app.documents if d.required]
-        app.status = "Ready to decide" if all(d.complete for d in required) else "Missing docs"
-        _save(conn, "applications", app)
-        old_label = "complete" if old_complete else "incomplete"
-        new_label = "complete" if doc.complete else "incomplete"
-        log_audit(actor, f"Document {document_id}: {old_label} -> {new_label}",
-                  "application", app_id,
-                  note or f"Document '{doc.label}' marked {new_label}.",
-                  details=f"application_status: {old_status} -> {app.status}")
-        return _with_warnings(conn, app)
-
-
 def add_application_note(app_id: str, text: str, next_action: str, author: str) -> Application | None:
     with _LOCK, _connect() as conn:
         _init(conn)
@@ -624,7 +609,7 @@ def create_application(data: dict) -> Application:
         ]
         from .schemas import DocumentItem
         app = Application(
-            id=new_id,
+            id=new_id, document_owner=data.get("document_owner"),
             applicant_name=data["applicant_name"], phone=data.get("phone", ""),
             email=data.get("email", ""), monthly_income=data["monthly_income"],
             requested_amount=data["requested_amount"], down_payment=data.get("down_payment", 0),
@@ -792,6 +777,13 @@ def save_decision(app_id: str, outcome: str, note: str, decided_by: str) -> Appl
             else:
                 raise DecisionBlocked(
                     "Decision blocked: an approval needs a completed appraisal first.")
+            if not app.documents or any(
+                d.required and not (d.complete and d.stage == "approved" and d.reviewed_by and
+                    conn.execute("SELECT 1 FROM attachments WHERE app_id=? AND doc_id=? AND revision=?",
+                                 (app_id, d.id, d.revision)).fetchone())
+                for d in app.documents
+            ):
+                raise DecisionBlocked("All required attachments must pass AI validation and officer approval.")
         app.decision = Decision(outcome=outcome, note=note,
                                 decided_at=_today(), decided_by=decided_by)
         old_status = app.status
@@ -1014,6 +1006,8 @@ def _put(table: str, item):
 def _delete(table: str, item_id: str) -> bool:
     with _LOCK, _connect() as conn:
         _init(conn)
+        if table == "applications":
+            conn.execute("DELETE FROM attachments WHERE app_id=?", (item_id,))
         cur = conn.execute(f"DELETE FROM {table} WHERE id = ?", (item_id,))
         conn.commit()
         return cur.rowcount > 0
@@ -1560,7 +1554,8 @@ def reset_demo() -> None:
     """Test helper: wipe every table and re-seed from demo data."""
     global _MEM_CONN
     with _LOCK, _connect() as conn:
-        for table in ("applications", "appraisals", "loans", "products", "borrowers",
+        conn.execute("PRAGMA user_version=0")
+        for table in ("attachments", "applications", "appraisals", "loans", "products", "borrowers",
                       "scenarios", "alerts", "notifications", "followups", "users",
                       "reports", "settings", "audit_log", "milestones"):
             conn.execute(f"DROP TABLE IF EXISTS {table}")

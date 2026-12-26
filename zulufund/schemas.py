@@ -25,6 +25,13 @@ class DocumentItem(BaseModel):
     label: str
     required: bool = True
     complete: bool = False
+    stage: Literal["submitted", "replacement_required", "missing", "ai_failed", "pending_review", "rejected", "approved"] = "missing"
+    revision: str | None = None
+    media_type: str | None = None
+    ai_reason: str = ""
+    reviewed_by: str | None = None
+    reviewed_at: str | None = None
+    review_note: str = ""
 
 
 class FollowUpNote(BaseModel):
@@ -43,6 +50,7 @@ class Decision(BaseModel):
 
 
 class Application(BaseModel):
+    document_owner: str | None = None
     id: str
     applicant_name: str
     phone: str
@@ -108,11 +116,10 @@ class DecisionRequest(BaseModel):
     decided_by: str = "Officer"
 
 
-class DocumentToggleRequest(BaseModel):
-    document_id: str
-    # Who toggled it (recorded in the audit trail) and an optional note.
-    actor: str = "Officer"
-    note: str = ""
+class DocumentReview(BaseModel):
+    revision: str = Field(min_length=1)
+    decision: Literal["approve", "reject"]
+    note: str = Field(default="", max_length=500)
 
 
 class NoteRequest(BaseModel):

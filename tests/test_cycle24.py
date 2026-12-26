@@ -53,6 +53,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from main import app
+from tests.evidence import verify
 from zulufund import store
 
 client = TestClient(app)
@@ -84,8 +85,7 @@ def _create_application(**over):
 
 def _approve(app_id, outcome="Approved", note="All checks passed."):
     for doc in ["id", "income", "bank", "title", "photo"]:
-        r = client.post(f"/api/applications/{app_id}/documents",
-                        json={"document_id": doc})
+        r = verify(client, app_id, doc)
         assert r.status_code == 200, r.text
     r = client.post("/api/appraisals", json={
         "application_id": app_id, "property_type": "Manufacturing plant",
@@ -399,5 +399,5 @@ def test_full_flow_notifies_at_each_step():
 
 def test_openapi_counts_unchanged():
     spec = client.get("/openapi.json").json()
-    assert len(spec["paths"]) == 73
-    assert sum(len(v) for v in spec["paths"].values()) == 91
+    assert len(spec["paths"]) == 76
+    assert sum(len(v) for v in spec["paths"].values()) == 95

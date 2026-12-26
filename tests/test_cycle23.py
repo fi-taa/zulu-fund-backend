@@ -49,6 +49,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from main import app
+from tests.evidence import verify
 from zulufund import store
 
 client = TestClient(app)
@@ -78,8 +79,7 @@ def _create_application(**over):
 
 def _approve_and_book(app_id, actor="Officer"):
     for doc in ["id", "income", "bank", "title", "photo"]:
-        assert client.post(f"/api/applications/{app_id}/documents",
-                           json={"document_id": doc}).status_code == 200
+        assert verify(client, app_id, doc).status_code == 200
     apr = client.post("/api/appraisals", json={
         "application_id": app_id, "property_type": "Manufacturing plant",
         "location": "Bole, Addis Ababa", "size_sqm": 120, "condition": "Good",
@@ -296,5 +296,5 @@ def test_audit_filters():
 def test_openapi_counts_unchanged():
     spec = client.get("/openapi.json").json()
     ops = sum(len(v) for v in spec["paths"].values())
-    assert len(spec["paths"]) == 73, len(spec["paths"])
-    assert ops == 91, ops
+    assert len(spec["paths"]) == 76, len(spec["paths"])
+    assert ops == 95, ops

@@ -56,6 +56,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from main import app
+from tests.evidence import verify
 from zulufund import store
 
 client = TestClient(app)
@@ -383,8 +384,7 @@ def test_warnings_affordability_does_not_block_decision_or_booking():
                               annual_rate_pct=13)
     _add_appraisal(app["id"], 1000000)
     for doc in ["id", "income", "bank", "title", "photo"]:
-        r = client.post(f"/api/applications/{app['id']}/documents",
-                        json={"document_id": doc})
+        r = verify(client, app['id'], doc)
         assert r.status_code == 200, r.text
     r = client.post(f"/api/applications/{app['id']}/decision",
                     json={"outcome": "Approved",
@@ -432,5 +432,5 @@ def test_inactive_product_rules_check_now_has_seven_checks():
 
 def test_openapi_counts_unchanged():
     spec = client.get("/openapi.json").json()
-    assert len(spec["paths"]) == 73
-    assert sum(len(v) for v in spec["paths"].values()) == 91
+    assert len(spec["paths"]) == 76
+    assert sum(len(v) for v in spec["paths"].values()) == 95

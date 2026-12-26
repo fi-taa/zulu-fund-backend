@@ -53,6 +53,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from main import app
+from tests.evidence import verify_all
 from zulufund import store
 
 client = TestClient(app)
@@ -221,6 +222,7 @@ def _approve(app_id, value=700000):
     apr = r.json()["appraisal"]["id"]
     assert client.patch(f"/api/applications/{app_id}",
                         json={"appraisal_id": apr}).status_code == 200
+    verify_all(client, app_id)
     r = client.post(f"/api/applications/{app_id}/decision",
                     json={"outcome": "Approved", "note": "All checks passed"})
     assert r.status_code == 201, r.text
@@ -396,5 +398,5 @@ def test_alert_acknowledge_persists_and_is_idempotent():
 
 def test_openapi_counts_unchanged():
     spec = client.get("/openapi.json").json()
-    assert len(spec["paths"]) == 73
-    assert sum(len(v) for v in spec["paths"].values()) == 91
+    assert len(spec["paths"]) == 76
+    assert sum(len(v) for v in spec["paths"].values()) == 95

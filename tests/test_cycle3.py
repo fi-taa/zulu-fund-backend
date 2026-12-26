@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from main import app
+from tests.evidence import verify_all
 from zulufund import store
 
 client = TestClient(app)
@@ -189,6 +190,7 @@ def test_milestone_flow_stage_names_verified_and_pending():
         "estimated_value": 800000, "basis": "Comparable sales",
         "valuation_date": "2026-12-03", "confidence": "High", "status": "Done"})
     assert r.status_code == 201, r.text
+    verify_all(client, app_id)
     r = client.post(f"/api/applications/{app_id}/decision",
                     json={"outcome": "Approved", "note": "All checks passed",
                           "decided_by": "Officer"})
@@ -272,6 +274,7 @@ def test_loan_schedule_zero_grace_loan():
         "size_sqm": 80, "condition": "Good", "comparables": [],
         "estimated_value": 800000, "basis": "Comparable sales",
         "valuation_date": "2026-12-03", "confidence": "High", "status": "Done"})
+    verify_all(client, app_id)
     client.post(f"/api/applications/{app_id}/decision",
                 json={"outcome": "Approved", "note": "All checks passed",
                       "decided_by": "Officer"})

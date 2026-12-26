@@ -6,7 +6,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from fastapi.responses import JSONResponse
 from .. import store
+from ..document_visibility import application_response, can_view_analysis, public_application
+from .documents import router as documents_router
 from ..access import assert_borrower_owns_application, scope_applications
 from ..schemas import (
     ApplicationCreate,
@@ -14,7 +17,6 @@ from ..schemas import (
     ApplicationUpdate,
     DecisionRequest,
     DemoUser,
-    DocumentToggleRequest,
     NoteRequest,
 )
 from ..security import get_current_user, require_roles
@@ -22,10 +24,17 @@ from ..security import get_current_user, require_roles
 router = APIRouter(prefix="/api/applications", tags=["applications"])
 
 
+router.include_router(documents_router)
+
+
 @router.get("")
 def list_applications(user: Annotated[DemoUser | None, Depends(get_current_user)] = None):
     # Lite JSON (no response_model re-validation) — keeps 10k+ lists fast.
-    return {"applications": scope_applications(store.list_applications_lite(), user)}
+    rows = scope_applications(store.list_applications_lite(), user)
+    if not can_view_analysis(user):
+        for row in rows:
+            public_application(row)
+    return JSONResponse({"applications": rows}, headers={"Cache-Control": "private, no-store"})
 
 
 @router.post("", response_model=ApplicationResponse, status_code=201)
@@ -49,8 +58,16 @@ def create_application(
         raise HTTPException(
             status_code=422,
             detail="down_payment must not exceed requested_amount")
-    app = store.create_application(body.model_dump())
-    return {"application": app}
+    data = body.model_dump()
+    if _user and _user.role == "Borrower":
+        data["document_owner"] = _user.id
+        data["applicant_name"] = _user.name
+    elif body.email:
+        owner = store.get_user_record_by_email(body.email.strip().lower())
+        if owner and owner.role == "Borrower" and owner.name == body.applicant_name:
+            data["document_owner"] = owner.id
+    app = store.create_application(data)
+    return application_response(app, _user, 201)
 
 
 @router.delete("/{app_id}")
@@ -69,11 +86,11 @@ def delete_application(
 
 
 @router.post("/{app_id}/submit", response_model=ApplicationResponse)
-def submit_application(app_id: str):
+def submit_application(app_id: str, user: Annotated[DemoUser | None, Depends(get_current_user)]):
     app = store.submit_application(app_id)
     if app is None:
         raise HTTPException(status_code=404, detail="Application not found")
-    return {"application": app}
+    return application_response(app, user)
 
 
 @router.get("/{app_id}/history")
@@ -93,7 +110,7 @@ def get_application(
     if app is None:
         raise HTTPException(status_code=404, detail="Application not found")
     assert_borrower_owns_application(app, user)
-    return {"application": app}
+    return application_response(app, user)
 
 
 @router.patch("/{app_id}", response_model=ApplicationResponse)
@@ -168,7 +185,7 @@ def update_application(
     app = store.update_application(app_id, data, actor=actor)
     if app is None:
         raise HTTPException(status_code=404, detail="Application not found")
-    return {"application": app}
+    return application_response(app, user)
 
 
 @router.post("/{app_id}/decision", response_model=ApplicationResponse, status_code=201)
@@ -185,32 +202,17 @@ def make_decision(
         raise HTTPException(status_code=409, detail=str(exc))
     except store.DecisionBlocked as exc:
         raise HTTPException(status_code=422, detail=str(exc))
-    return {"application": app}
+    return application_response(app, _user, 201)
 
 
-@router.post("/{app_id}/documents", response_model=ApplicationResponse)
-def toggle_document(
-    app_id: str,
-    body: DocumentToggleRequest,
-    user: Annotated[DemoUser | None, Depends(require_roles("Officer", "Appraiser", "Borrower"))] = None,
-):
-    existing = store.get_application(app_id)
-    if existing is None:
-        raise HTTPException(status_code=404, detail="Application or document not found")
-    assert_borrower_owns_application(existing, user)
-    try:
-        app = store.toggle_document(app_id, body.document_id,
-                                    actor=body.actor, note=body.note)
-    except ValueError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
-    if app is None:
-        raise HTTPException(status_code=404, detail="Application or document not found")
-    return {"application": app}
+@router.post("/{app_id}/documents")
+def retired_checkbox(app_id: str):
+    raise HTTPException(409, "Attach the document for AI validation and officer review.")
 
 
 @router.post("/{app_id}/notes", response_model=ApplicationResponse, status_code=201)
-def add_note(app_id: str, body: NoteRequest):
+def add_note(app_id: str, body: NoteRequest, user: Annotated[DemoUser | None, Depends(get_current_user)]):
     app = store.add_application_note(app_id, body.text, body.next_action, body.author)
     if app is None:
         raise HTTPException(status_code=404, detail="Application not found")
-    return {"application": app}
+    return application_response(app, user, 201)

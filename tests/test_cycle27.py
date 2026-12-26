@@ -51,6 +51,7 @@ os.environ["ZULU_FUND_DB"] = ":memory:"
 from fastapi.testclient import TestClient
 
 from main import app
+from tests.evidence import auth, verify
 from zulufund import store
 
 client = TestClient(app)
@@ -83,8 +84,7 @@ def _create_application(**over):
 
 def _complete_docs(app_id):
     for doc in ["id", "income", "bank", "title", "photo"]:
-        r = client.post(f"/api/applications/{app_id}/documents",
-                        json={"document_id": doc})
+        r = verify(client, app_id, doc)
         assert r.status_code == 200, r.text
 
 
@@ -96,7 +96,7 @@ def _audit(action=None, entity_type=None, entity_id=None):
         params["entity_type"] = entity_type
     if entity_id is not None:
         params["entity_id"] = entity_id
-    return client.get("/api/audit-log", params=params).json()["audit_log"]
+    return client.get("/api/audit-log", headers=auth(), params=params).json()["audit_log"]
 
 
 def _submitted_count(app_id):
@@ -178,7 +178,7 @@ def _full_application_flow():
     seq.append("Appraisal created")
     _complete_docs(app_id)
     for doc in ["id", "income", "bank", "title", "photo"]:
-        seq.append(f"Document {doc}: incomplete -> complete")
+        seq.extend([f"Document {doc}: pending_review", f"Document {doc}: approved"])
     assert client.post(f"/api/appraisals/{apr['id']}/complete").status_code == 200
     seq.append("Appraisal completed")
     r = client.post(f"/api/applications/{app_id}/decision",
@@ -203,7 +203,7 @@ def test_audit_log_newest_first_is_reverse_insertion_order():
 
 def test_application_audit_merges_appraisal_events_in_event_order():
     app_id, _, seq = _full_application_flow()
-    trail = client.get(f"/api/applications/{app_id}/audit").json()
+    trail = client.get(f"/api/applications/{app_id}/audit", headers=auth()).json()
     got = [e["action"] for e in trail["audit_log"]]
     assert got == list(reversed(seq)), got
     assert trail["count"] == len(seq)
@@ -273,7 +273,7 @@ def test_audit_order_is_deterministic_across_fresh_databases():
 
 def test_audit_limit_returns_the_newest_entries():
     _, _, seq = _full_application_flow()
-    newest = client.get("/api/audit-log", params={"limit": 1}).json()["audit_log"]
+    newest = client.get("/api/audit-log", headers=auth(), params={"limit": 1}).json()["audit_log"]
     assert len(newest) == 1
     assert newest[0]["action"] == seq[-1] == "Decision: Approved"
 
@@ -291,5 +291,5 @@ def test_audit_entry_shape_unchanged_by_ordering_fix():
 
 def test_openapi_counts_unchanged():
     spec = client.get("/openapi.json").json()
-    assert len(spec["paths"]) == 73, len(spec["paths"])
-    assert sum(len(v) for v in spec["paths"].values()) == 91
+    assert len(spec["paths"]) == 76, len(spec["paths"])
+    assert sum(len(v) for v in spec["paths"].values()) == 95

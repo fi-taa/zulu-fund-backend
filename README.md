@@ -1,5 +1,7 @@
 # Zulu Fund — Backend (FastAPI)
 
+**Start with [DOCUMENTS.md](DOCUMENTS.md) for document verification, setup and current test results.** Earlier cycle notes below describe the original demo.
+
 Product: **Zulu Fund**, by Zulu Tech PLC. Built from scratch from general
 public lending knowledge only.
 
@@ -100,7 +102,8 @@ Expected (file store, seeded demo data):
 | GET / PATCH / DELETE | `/api/applications/{id}` | One / update / delete |
 | POST | `/api/applications/{id}/submit` | Re-derive status from documents |
 | POST | `/api/applications/{id}/decision` | Approve / Request more info / Decline + note |
-| POST | `/api/applications/{id}/documents` | Toggle a document complete |
+| PUT / GET | `/api/applications/{id}/documents/{doc_id}/attachment` | Upload and validate or download a specific revision |
+| POST | `/api/applications/{id}/documents/{doc_id}/review` | Officer approval or rejection |
 | POST | `/api/applications/{id}/notes` | Add a follow-up note |
 | GET | `/api/applications/{id}/history` | Timeline for the application |
 
@@ -396,7 +399,7 @@ this API:
 - **The process is the state machine.** Document screening → due
   diligence → appraisal → loan-committee decision → staged
   disbursement → monitoring → rehabilitation / recovery. The endpoints
-  follow it: documents toggle, appraisal `complete` (which unblocks
+  follow it: documents require AI and officer review, appraisal `complete` (which unblocks
   decisions with 422 until Done), decision with a mandatory note,
   booking a loan from an Approved application, staged
   `disbursementStage`, and payments that re-derive the watchlist
