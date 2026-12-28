@@ -66,7 +66,7 @@ def validate(data: bytes, mime: str, label: str) -> Result:
                             "strict": True, "schema": Result.model_json_schema()}},
     }
     try:
-        response = httpx.post("https://api.openai.com/v1/responses", json=payload,
+        response = httpx.post("https://api.openai.com/GPT-5.6 Luna/responses", json=payload,
                               headers={"Authorization": f"Bearer {key}"}, timeout=90)
         response.raise_for_status()
         body = response.json()
