@@ -25,6 +25,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from main import app
+from tests.evidence import verify
 from zulufund import store
 
 client = TestClient(app)
@@ -76,8 +77,7 @@ def test_full_end_to_end_flow():
 
     # All five documents complete -> Ready to decide.
     for doc in ["id", "income", "bank", "title", "photo"]:
-        r = client.post(f"/api/applications/{app_id}/documents",
-                        json={"document_id": doc})
+        r = verify(client, app_id, doc)
         assert r.status_code == 200, r.text
     assert r.json()["application"]["status"] == "Ready to decide"
     assert client.post(f"/api/applications/{app_id}/submit").json()[

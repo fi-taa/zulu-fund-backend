@@ -17,6 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from main import app
+from tests.evidence import auth, verify, verify_all
 from zulufund import store
 
 client = TestClient(app)
@@ -50,6 +51,7 @@ def _approve(app_id, decided_by="Officer"):
         "estimated_value": 800000, "basis": "Comparable sales",
         "valuation_date": "2026-12-03", "confidence": "High", "status": "Done"})
     assert r.status_code == 201, r.text
+    verify_all(client, app_id)
     r = client.post(f"/api/applications/{app_id}/decision",
                     json={"outcome": "Approved", "note": "All checks passed",
                           "decided_by": decided_by})
@@ -65,7 +67,7 @@ def _approve_and_book(app_id, start_date="2026-12-01"):
 
 
 def _audit(entity_type, entity_id, action_substr=""):
-    entries = client.get("/api/audit-log", params={
+    entries = client.get("/api/audit-log", headers=auth(), params={
         "entity_type": entity_type, "entity_id": entity_id}).json()["audit_log"]
     if action_substr:
         entries = [e for e in entries if action_substr in e["action"]]
@@ -223,8 +225,8 @@ def test_audit_decision_has_actor_note_and_status_change():
     e = entries[0]
     assert e["actor"] == "Alemayehu"
     assert e["note"] == "All checks passed"
-    # The application was never submitted, so it goes New -> Decided.
-    assert e["details"] == "status: New -> Decided"
+    # The last document approval made the application ready.
+    assert e["details"] == "status: Ready to decide -> Decided"
 
 
 def test_audit_loan_booking_logged():
@@ -245,7 +247,7 @@ def test_audit_payment_marking_old_to_new():
         "payment_id": pid, "status": "Paid", "actor": "Tigist",
         "note": "Cash received at branch."})
     assert r.status_code == 200, r.text
-    entries = client.get("/api/audit-log", params={
+    entries = client.get("/api/audit-log", headers=auth(), params={
         "entity_type": "payment", "entity_id": pid}).json()["audit_log"]
     assert len(entries) == 1
     assert entries[0]["actor"] == "Tigist"
@@ -283,22 +285,16 @@ def test_audit_appraisal_completion_both_routes():
     assert "In progress -> Done" in entries[0]["details"]
 
 
-def test_audit_document_toggle_old_to_new_with_actor_and_note():
+def test_audit_document_validation_and_officer_review():
     app = _create_application()
-    r = client.post(f"/api/applications/{app['id']}/documents", json={
-        "document_id": "id", "actor": "Selam", "note": "ID verified at branch."})
+    r = verify(client, app["id"], "id", "ID verified at branch.")
     assert r.status_code == 200, r.text
     entries = _audit("application", app["id"], "Document id:")
-    assert len(entries) == 1
-    e = entries[0]
-    assert e["actor"] == "Selam"
+    assert len(entries) == 2
+    e = next(e for e in entries if e["action"] == "Document id: approved")
+    assert e["actor"] == "Sara Bekele"
     assert e["note"] == "ID verified at branch."
-    assert "incomplete -> complete" in e["action"]
-    assert "application_status:" in e["details"]
-    # Toggle back: the entry records the reverse transition.
-    client.post(f"/api/applications/{app['id']}/documents", json={"document_id": "id"})
-    entries = _audit("application", app["id"], "Document id:")
-    assert any("complete -> incomplete" in e["action"] for e in entries)
+    assert "revision=" in e["details"]
 
 
 def test_audit_milestone_transitions_old_to_new():

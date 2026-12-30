@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from main import app
+from tests.evidence import verify_all
 from zulufund import store
 
 client = TestClient(app)
@@ -44,6 +45,7 @@ def test_decision_blocked_until_appraisal_done():
 
 def test_decision_succeeds_when_appraisal_done():
     # ZT-1001's appraisal APR-01 is "Done".
+    verify_all(client, "ZT-1001")
     r = client.post("/api/applications/ZT-1001/decision",
                     json={"outcome": "Approved", "note": "All checks passed", "decided_by": "Officer"})
     assert r.status_code == 201
@@ -88,6 +90,7 @@ def test_full_flow_create_appraise_decide_book():
         "valuation_date": "2026-12-03", "confidence": "High", "status": "Done"})
     assert r.status_code == 201, r.text
     # 4. Approve, then book the loan.
+    verify_all(client, app_id)
     r = client.post(f"/api/applications/{app_id}/decision",
                     json={"outcome": "Approved", "note": "All checks passed", "decided_by": "Officer"})
     assert r.status_code == 201, r.text

@@ -222,5 +222,5 @@ def test_unlinking_restores_fund_cap():
 
 def test_openapi_counts_unchanged():
     spec = client.get("/openapi.json").json()
-    assert len(spec["paths"]) == 73
-    assert sum(len(v) for v in spec["paths"].values()) == 91
+    assert len(spec["paths"]) == 76
+    assert sum(len(v) for v in spec["paths"].values()) == 95

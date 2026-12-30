@@ -33,6 +33,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from main import app
+from tests.evidence import verify_all
 from zulufund import store
 
 client = TestClient(app)
@@ -156,6 +157,7 @@ def test_warnings_do_not_block_decision_or_booking():
     # exactly as before — the warnings only surface the risk.
     app = _create_application(requested_amount=1000000, down_payment=250000)
     _add_appraisal(app["id"], 800000, status="Done")
+    verify_all(client, app['id'])
     r = client.post(f"/api/applications/{app['id']}/decision",
                     json={"outcome": "Approved",
                           "note": "Approved with warnings noted.",
