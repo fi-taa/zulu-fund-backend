@@ -70,6 +70,8 @@ def validate_upload(app_id, doc_id, user, data, mime, revision):
         current.media_type = mime
         current.stage = "pending_review" if result.passed else "ai_failed"
         current.ai_reason = result.reason
+        current.validation_mode = result.validation_mode
+        current.validation_notice = ai.DEMO_NOTICE if result.validation_mode == "synthetic_demo" else ""
         current.reviewed_at = current.reviewed_by = None
         current.review_note = ""
         conn.execute("INSERT OR REPLACE INTO attachments VALUES (?,?,?,?)",

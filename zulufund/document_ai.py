@@ -3,15 +3,18 @@ import base64
 from io import BytesIO
 import json
 import os
+from typing import Literal
 
 import httpx
 from fastapi import HTTPException
 from PIL import Image
-from pydantic import BaseModel, ConfigDict, StrictBool
+from pydantic import BaseModel, ConfigDict, PrivateAttr, StrictBool
 from pypdf import PdfReader
 
 LIMIT = 8 * 1024 * 1024
 TYPES = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png"}
+DEMO_NOTICE = "DEMO: Synthetic result only; this is not a real AI check."
+ValidationMode = Literal["synthetic_demo", "openai"]
 
 
 def check_file(data: bytes, mime: str):
@@ -35,10 +38,15 @@ def check_file(data: bytes, mime: str):
 
 class Result(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    _validation_mode: ValidationMode = PrivateAttr(default="openai")
     readable: StrictBool
     correct_type: StrictBool
     complete: StrictBool
     reason: str
+
+    @property
+    def validation_mode(self) -> ValidationMode:
+        return self._validation_mode
 
     @property
     def passed(self):
@@ -48,7 +56,9 @@ class Result(BaseModel):
 def validate(data: bytes, mime: str, label: str) -> Result:
     key = os.getenv("OPENAI_API_KEY")
     if not key:
-        raise HTTPException(503, "AI validation is not configured. Contact the administrator.")
+        result = Result(readable=True, correct_type=True, complete=True, reason=DEMO_NOTICE)
+        result._validation_mode = "synthetic_demo"
+        return result
     uri = f"data:{mime};base64," + base64.b64encode(data).decode()
     part = ({"type": "input_file", "filename": "attachment.pdf", "file_data": uri}
             if mime == "application/pdf" else {"type": "input_image", "image_url": uri})

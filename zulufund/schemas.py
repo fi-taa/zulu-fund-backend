@@ -18,6 +18,7 @@ AppraisalStatus = Literal["Not started", "In progress", "Done"]
 Confidence = Literal["High", "Medium", "Low"]
 PaymentStatus = Literal["Paid", "Missed", "Upcoming", "Due"]
 Watchlist = Literal["Green", "Amber", "Red"]
+DocumentValidationMode = Literal["synthetic_demo", "openai"]
 
 
 class DocumentItem(BaseModel):
@@ -29,6 +30,8 @@ class DocumentItem(BaseModel):
     revision: str | None = None
     media_type: str | None = None
     ai_reason: str = ""
+    validation_mode: DocumentValidationMode | None = None
+    validation_notice: str = ""
     reviewed_by: str | None = None
     reviewed_at: str | None = None
     review_note: str = ""
