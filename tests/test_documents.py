@@ -97,14 +97,35 @@ def test_invalid_files(mime, data, status):
 
 
 def test_outage_no_approval(monkeypatch):
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
     url = "/api/applications/ZT-1001/documents/id/attachment"
     headers = {**auth(), "Content-Type": "image/png"}
-    assert client.put(url, content=png(), headers=headers).status_code == 503
-    monkeypatch.setenv("OPENAI_API_KEY", "test")
     with patch.object(ai.httpx, "post", side_effect=httpx.TimeoutException("test")):
         assert client.put(url, content=png(), headers=headers).status_code == 503
     assert not store.get_application("ZT-1001").documents[0].revision
+
+
+def test_no_key_runs_labeled_synthetic_demo(monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    borrower = auth("USR-03")
+    created = client.post("/api/applications", headers=borrower, json={
+        "applicant_name": "Abebe Tesfaye", "requested_amount": 100, "monthly_income": 50,
+        "property_value": 200, "term_years": 3, "annual_rate_pct": 8})
+    app_id = created.json()["application"]["id"]
+    url = f"/api/applications/{app_id}/documents/id/attachment"
+
+    with patch.object(ai.httpx, "post") as provider:
+        response = client.put(url, content=png(), headers={**borrower, "Content-Type": "image/png"})
+
+    assert response.status_code == 200, response.text
+    provider.assert_not_called()
+    doc = next(d for d in response.json()["application"]["documents"] if d["id"] == "id")
+    assert doc["validation_mode"] == "synthetic_demo"
+    assert doc["validation_notice"] == ai.DEMO_NOTICE
+    assert "ai_reason" not in doc
+    officer_doc = next(d for d in client.get(f"/api/applications/{app_id}", headers=auth())
+                       .json()["application"]["documents"] if d["id"] == "id")
+    assert officer_doc["ai_reason"] == ai.DEMO_NOTICE
 
 
 def test_provider_pdf_and_malformed_response(monkeypatch):
@@ -118,7 +139,8 @@ def test_provider_pdf_and_malformed_response(monkeypatch):
     with patch.object(ai.httpx, "post") as call:
         part = {"type":"output_text", "text":'{"readable":true,"correct_type":true,"complete":true,"reason":"Clear"}'}
         call.return_value.json.return_value = {"status":"completed","output":[{"type":"message","content":[part]}]}
-        assert ai.validate(data, "application/pdf", "ID").passed
+        result = ai.validate(data, "application/pdf", "ID")
+        assert result.passed and result.validation_mode == "openai"
         assert call.call_args.kwargs["json"]["input"][0]["content"][1]["file_data"].startswith("data:application/pdf;base64,")
         part["text"] = '{"complete":"yes"}'
         with pytest.raises(Exception) as exc:
